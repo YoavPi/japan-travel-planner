@@ -244,8 +244,10 @@ const ReferenceMapsPanel = ({ open, onClose, dark = false, desktop = false, curr
                     <button onClick={() => toggleSel(p.key)} aria-pressed={isSel} title="בחירה מרובה"
                       style={{ flexShrink: 0, width: 22, height: 22, marginTop: 2, borderRadius: 6, border: `1.5px solid ${isSel ? OVERLAY_COLOR : T.line}`, background: isSel ? OVERLAY_COLOR : "transparent", color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontFamily: "inherit" }}>{isSel ? "✓" : ""}</button>
                     {/* Click the photo+name → focus the point on the map (fly + card).
-                        On mobile also minimise the sheet so the map is visible. */}
-                    <button onClick={() => { if (onPointClick) onPointClick(p); if (!desktop) setMinimized(true); }} title="הצג על המפה"
+                        Does NOT minimise the sheet — collapsing it is a drag-only
+                        gesture (the grabber above), matching the rest of the app;
+                        a tap here must never trigger it as a side effect. */}
+                    <button onClick={() => { if (onPointClick) onPointClick(p); }} title="הצג על המפה"
                       style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "flex-start", gap: 9, border: "none", background: "transparent", padding: 0, cursor: "pointer", fontFamily: "inherit", textAlign: "start" }}>
                       <img src={photoFor(p)} alt="" loading="lazy" onError={onPhotoErrorStrict()} style={{ flexShrink: 0, width: 42, height: 42, borderRadius: 9, objectFit: "cover", background: T.surface }} />
                       <span style={{ flex: 1, minWidth: 0 }}>
