@@ -1,6 +1,7 @@
 import React from "react";
 import Icon from "../components/Icon";
 import { buildFileGroups, fileKind, fileEmoji } from "../utils/tripFiles";
+import { coverIsEmoji, coverEmoji } from "../utils/gallery";
 
 /* ══════════════════════════════════════════════════════════════
    TripOverviewDesktop — the ≥1024px trip preview, built full-bleed
@@ -37,14 +38,17 @@ const TripOverviewDesktop = ({
       `}</style>
 
       {/* ── Full-bleed cover banner ───────────────────────────── */}
+      {/* An "emoji:" cover (CoverPicker) is never a loadable URL — it must
+          never reach `url()` or the browser blocks it under CSP img-src
+          and the banner goes blank. */}
       <div style={{
         position: "relative", width: "100%", height: 320,
-        background: trip.cover
+        background: (trip.cover && !coverIsEmoji(trip.cover))
           ? `center/cover url(${trip.cover}), linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})`
           : `linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})`,
       }}>
-        {!trip.cover && (
-          <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 120, opacity: 0.5, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.3))" }}>{lm.e}</span>
+        {!(trip.cover && !coverIsEmoji(trip.cover)) && (
+          <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 120, opacity: 0.5, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.3))" }}>{coverIsEmoji(trip.cover) ? coverEmoji(trip.cover) : lm.e}</span>
         )}
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.05) 34%, rgba(0,0,0,0.55) 100%)" }} />
         {/* Top bar over the banner */}

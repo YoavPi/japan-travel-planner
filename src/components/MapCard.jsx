@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon";
+import { coverIsEmoji, coverEmoji } from "../utils/gallery";
 
 /* ══════════════════════════════════════════════════════════════
    MapCard — rich trip card (premium profile dashboard).
@@ -73,6 +74,7 @@ const MapCard = ({ trip, index = 0, dark = false, active = false, onOpen, onCopy
   const P = dark ? DARK : LIGHT;
   const role = ROLE[trip.role] || ROLE.view;
   const lm = landmarkFor(trip);
+  const isCoverUrl = !!trip.cover && !coverIsEmoji(trip.cover);
   const collabs = trip.collaborators || [];
   const shown = collabs.slice(0, 3);
   const extra = collabs.length - shown.length;
@@ -215,13 +217,16 @@ const MapCard = ({ trip, index = 0, dark = false, active = false, onOpen, onCopy
       )}
       {/* Thumb — real cover photo when present, otherwise a tinted
           gradient with a quieter landmark glyph (low-opacity SVG-
-          stroke-style) so a grid of cards never reads as emoji art. */}
+          stroke-style) so a grid of cards never reads as emoji art.
+          An "emoji:" cover (CoverPicker) is never a loadable URL — it
+          must never reach `url()` or the browser blocks it under CSP
+          img-src and the thumb goes blank. */}
       <div style={{
         width: 92, height: 92, borderRadius: 14, flexShrink: 0, position: "relative", overflow: "hidden",
-        background: trip.cover ? `center/cover url(${trip.cover}), linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})` : `linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})`,
+        background: isCoverUrl ? `center/cover url(${trip.cover}), linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})` : `linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})`,
       }}>
-        {!trip.cover && (
-          <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 46, opacity: 0.60, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.25))" }}>{lm.e}</span>
+        {!isCoverUrl && (
+          <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 46, opacity: 0.60, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.25))" }}>{coverIsEmoji(trip.cover) ? coverEmoji(trip.cover) : lm.e}</span>
         )}
         {trip.days ? (
           <span style={{ position: "absolute", bottom: 6, insetInlineStart: 6, background: "rgba(13,15,17,0.82)", color: "#fff", fontSize: 10.5, fontWeight: 700, padding: "2px 7px", borderRadius: 999 }}>{trip.days} ימים</span>

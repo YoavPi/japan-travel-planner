@@ -10,6 +10,7 @@ import TripOverviewDesktop from "./TripOverviewDesktop";
 import TripFilesSheet from "../components/TripFilesSheet";
 import { buildFileGroups, fileKind, fileEmoji, newFileId } from "../utils/tripFiles";
 import { uploadAttachment, removeStoredFile } from "../services/attachmentService";
+import { coverIsEmoji, coverEmoji } from "../utils/gallery";
 
 /* ══════════════════════════════════════════════════════════════
    TripOverviewView — magazine-style Trip Preview / summary screen.
@@ -321,14 +322,17 @@ const TripOverviewView = () => {
       <div style={{ maxWidth: OVERVIEW_MAX, margin: "0 auto", paddingBottom: 120 /* clear sticky action bar */ }}>
 
         {/* ── Cover header — pure hero image, no overlapping cards ── */}
+        {/* An "emoji:" cover (CoverPicker) is never a loadable URL — it must
+            never reach `url()` or the browser blocks it under CSP img-src
+            and the header goes blank. */}
         <div style={{
           position: "relative", height: 230,
-          background: trip.cover
+          background: (trip.cover && !coverIsEmoji(trip.cover))
             ? `center/cover url(${trip.cover}), linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})`
             : `linear-gradient(145deg, ${lm.g[0]}, ${lm.g[1]})`,
         }}>
-          {!trip.cover && (
-            <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 96, opacity: 0.5, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.3))" }}>{lm.e}</span>
+          {!(trip.cover && !coverIsEmoji(trip.cover)) && (
+            <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 96, opacity: 0.5, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.3))" }}>{coverIsEmoji(trip.cover) ? coverEmoji(trip.cover) : lm.e}</span>
           )}
           {/* Soft top scrim so the floating controls stay legible. */}
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0) 38%)" }} />
