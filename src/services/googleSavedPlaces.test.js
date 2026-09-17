@@ -11,7 +11,7 @@ jest.mock("../lib/supabase", () => ({
 }));
 
 import { supabase, getSupabaseUser } from "../lib/supabase";
-import { listInboxPlaces } from "./googleSavedPlaces";
+import { listInboxPlaces, addInboxPlaces } from "./googleSavedPlaces";
 
 const LOCAL_INBOX_KEY = "tp_places_inbox_v1";
 
@@ -79,5 +79,40 @@ describe("listInboxPlaces: with a Supabase session", () => {
   test("an unsafe tripId (would break the .or() query string) is ignored, not interpolated", async () => {
     await listInboxPlaces("trip_a,evil=1");
     expect(query.or).not.toHaveBeenCalled();
+  });
+});
+
+/* Minimal stand-in for the insert().select() chain addInboxPlaces() awaits. */
+function makeInsertQuery(result = { data: [], error: null }) {
+  const q = {
+    insert: jest.fn(() => q),
+    select: jest.fn(() => Promise.resolve(result)),
+  };
+  return q;
+}
+
+describe("addInboxPlaces: photo_url never trusts a raw signed Google photo", () => {
+  beforeEach(() => {
+    getSupabaseUser.mockResolvedValue({ id: "user-1" });
+  });
+
+  test("a signed/expiring Google photoUrl (getUrl()) is NOT written to photo_url", async () => {
+    const q = makeInsertQuery();
+    supabase.from.mockImplementation(() => q);
+    await addInboxPlaces([
+      { name: "מקום", lat: 35.0, lng: 135.0, photoUrl: "https://lh3.googleusercontent.com/places/abc123=s1600" },
+    ]);
+    const rows = q.insert.mock.calls[0][0];
+    expect(rows[0].photo_url).toBeNull();
+  });
+
+  test("a genuinely trusted, non-expiring stored photo IS written to photo_url", async () => {
+    const q = makeInsertQuery();
+    supabase.from.mockImplementation(() => q);
+    await addInboxPlaces([
+      { name: "מקום", lat: 35.0, lng: 135.0, photoUrl: "https://images.unsplash.com/photo-123?w=400" },
+    ]);
+    const rows = q.insert.mock.calls[0][0];
+    expect(rows[0].photo_url).toBe("https://images.unsplash.com/photo-123?w=400");
   });
 });

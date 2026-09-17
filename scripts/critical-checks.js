@@ -106,6 +106,32 @@ check(
   "overview.js must check ADMIN_EMAILS.includes(user.email) and return 403 BEFORE the first service-role read (svc(\"/...\"))."
 );
 
+/* ── PHOTO COST MODEL — a bulk-array photo call must never come back
+   (the 137-point-trip incident: a whole list rendering silently billed a
+   Place Details call per item, burning the shared budget on thumbnails
+   nobody clicked and degrading real search to simulation for the rest of
+   the month). The bulk hook must stay gone; only the free
+   useCachedPlacePhotos(items) and the single, on-demand usePlacePhoto(item)
+   may exist. ────────────────────────────────────────────────────────── */
+const walk = (dir, out = []) => {
+  let entries = [];
+  try { entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); }
+  catch { return out; }
+  for (const e of entries) {
+    const rel = path.join(dir, e.name);
+    if (e.isDirectory()) walk(rel, out);
+    else if (/\.(js|jsx|ts|tsx)$/.test(e.name)) out.push(rel);
+  }
+  return out;
+};
+const srcFiles = walk("src");
+const bulkPhotoCallSite = srcFiles.find((f) => /usePlacePhotos\(/.test(read(f)));
+check(
+  "PHOTO COST: no bulk-array usePlacePhotos( call site exists in src/",
+  !bulkPhotoCallSite,
+  `Found "usePlacePhotos(" in ${bulkPhotoCallSite} — this is the removed bulk hook that billed a Place Details call PER ITEM in a list. Use useCachedPlacePhotos(items) (free, bulk) or usePlacePhoto(item) (single, on-demand) from src/utils/usePlacePhotos.js instead.`
+);
+
 /* ── SUMMARY ── */
 const failed = results.filter((r) => !r.ok);
 console.log("");

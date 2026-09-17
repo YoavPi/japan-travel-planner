@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { CATEGORY_META, classifyLocation, ratingToBadge } from "../utils/classify";
 import Icon from "./Icon";
-import usePlacePhotos, { photoKey } from "../utils/usePlacePhotos";
+import { usePlacePhoto } from "../utils/usePlacePhotos";
 import { storedRealPhoto } from "../utils/placePhoto";
 import mapsUrlFor from "../utils/mapsUrl";
 
@@ -65,7 +65,7 @@ const PlaceInfoCard = ({ place, days = [], activeDay = 0, onAdd, onSaveToInbox, 
   /* Real imagery only: the place's OWN Google Maps photo (already fetched
      with getDetails → place.photoUrl), else Street View of its coordinates.
      Hook must run before any early return (rules-of-hooks). */
-  const freshPhotos = usePlacePhotos(place ? [place] : []);
+  const freshPhoto = usePlacePhoto(place);
 
   if (!place) return null;
 
@@ -76,15 +76,14 @@ const PlaceInfoCard = ({ place, days = [], activeDay = 0, onAdd, onSaveToInbox, 
   const badge   = ratingToBadge(place.rating);
 
   /* If there's genuinely no real photo we fall back to the category emoji on
-     the gradient — never a misleading stock image. */
-  const k = photoKey(place);
-  /* Prefer the FRESHLY-resolved photo (usePlacePhotos: the place's own current
+     the gradient — never a misleading stock image.
+     Prefer the FRESHLY-resolved photo (usePlacePhoto: the place's own current
      Google photo, else Street View), then a genuinely-stored NON-Google image.
      A raw stored `place.photoUrl` is NEVER trusted first: saved Google getUrl()
      links expire (→ broken) or can be a stale/wrong image, which is exactly how
      a saved bank point ended up showing a map tile. This matches every other
      surface (EditorMap, the bank list + inbox card all resolve fresh first). */
-  const realPhoto = (k && freshPhotos[k]) || storedRealPhoto(place) || null;
+  const realPhoto = freshPhoto || storedRealPhoto(place) || null;
 
   const toStop = () => ({
     name: place.name,
@@ -102,8 +101,10 @@ const PlaceInfoCard = ({ place, days = [], activeDay = 0, onAdd, onSaveToInbox, 
     /* Sprint 31 — persist the Google photo + editorial snippet already
        fetched with the details call (no new API request), so the map
        bottom sheet shows the real image and the timeline shows the
-       description. */
-    photoUrl: place.photoUrl || undefined,
+       description. A raw signed/expiring Google getUrl() is NEVER
+       persisted onto the stop — only value storedRealPhoto() would
+       itself accept as a trustworthy, non-expiring stored photo. */
+    photoUrl: storedRealPhoto({ photoUrl: place.photoUrl }) || undefined,
     description: place.description || undefined,
     coordinates: (place.lat != null && place.lng != null)
       ? { lat: place.lat, lng: place.lng }

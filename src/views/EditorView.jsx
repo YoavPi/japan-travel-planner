@@ -35,7 +35,7 @@ import Icon from "../components/Icon";
 import { setDocTitle, titleForTrip, DEFAULT_TITLE } from "../utils/docTitle";
 import mapsUrlFor from "../utils/mapsUrl";
 import { photoStrict, onPhotoErrorStrict } from "../utils/placePhoto";
-import usePlacePhotos, { photoKey } from "../utils/usePlacePhotos";
+import { usePlacePhoto, useCachedPlacePhotos, photoKey } from "../utils/usePlacePhotos";
 import { pillDateLabel, fullDateLabel, dateRangeLabel, numericDate, parseStartDate } from "../utils/tripDates";
 import CalendarRangePicker from "../components/CalendarRangePicker";
 
@@ -1006,9 +1006,9 @@ const EditorView = () => {
   /* Real photo for the open saved-point card — the place's OWN Google Maps
      photo, else Street View of its coordinates (utils/usePlacePhotos), matching
      the desktop cockpit instead of a misleading category stock image. */
-  const inboxMenuPhotos = usePlacePhotos(inboxCardMenu ? [inboxCardMenu] : []);
-  /* Real photos for the bank list cards (own Google photo → Street View). */
-  const bankPhotos = usePlacePhotos([...(inboxPlaces || []), ...(globalPoints || [])]);
+  const inboxMenuPhoto = usePlacePhoto(inboxCardMenu);
+  /* Real photos for the bank list cards — a bulk render, free sources only. */
+  const bankPhotos = useCachedPlacePhotos([...(inboxPlaces || []), ...(globalPoints || [])]);
   const bankPhotoFor = (s) => { const k = photoKey(s); return (k && bankPhotos[k]) || photoStrict(s); };
   /* Sprint 58 #8 — 👁️ overlay: project ALL saved inbox points onto the map. */
   const [showAllSaved, setShowAllSaved] = useState(false);
@@ -4075,7 +4075,7 @@ const EditorView = () => {
                 the card never shows a broken frame). */}
             {(() => (
                 <div style={{ margin: "-16px -16px 12px", height: 150, background: T.surface, overflow: "hidden" }}>
-                  <img src={(() => { const k = photoKey(inboxCardMenu); return (k && inboxMenuPhotos[k]) || photoStrict(inboxCardMenu); })()} alt="" loading="lazy"
+                  <img src={inboxMenuPhoto || photoStrict(inboxCardMenu)} alt="" loading="lazy"
                     onError={onPhotoErrorStrict()}
                     style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                 </div>

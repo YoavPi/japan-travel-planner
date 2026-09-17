@@ -16,6 +16,7 @@
    ══════════════════════════════════════════════════════════════ */
 
 import { supabase, getSupabaseUser } from "../lib/supabase";
+import { storedRealPhoto } from "../utils/placePhoto";
 
 const delay = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -131,7 +132,9 @@ export async function addInboxPlaces(places, tripId) {
       ...baseRow(p),
       note: p.note || null,
       place_id: p.place_id || null,
-      photo_url: p.photoUrl || null,
+      /* Never persist a raw, short-lived signed Google getUrl() — only a
+         genuinely trusted, non-expiring stored photo (utils/placePhoto). */
+      photo_url: storedRealPhoto({ photoUrl: p.photoUrl }) || null,
     }));
     let { data, error } = await supabase.from("places_inbox").insert(richRows).select();
     const isMissingColumn = (e) => e && /42703|PGRST204|column|schema cache/i.test(`${e.code || ""} ${e.message || ""}`);

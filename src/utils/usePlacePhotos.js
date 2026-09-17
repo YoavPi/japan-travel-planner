@@ -1,10 +1,24 @@
 import { useEffect, useState } from "react";
 import { getDetails, isPlacesEnabled } from "../services/googlePlaces";
+import { storedRealPhoto } from "./placePhoto";
 
 /* ══════════════════════════════════════════════════════════════
    usePlacePhotos — the REAL photo of a place, best source first.
 
-   Priority (what Yoav asked for):
+   Split into TWO hooks (Phase A of the photo cost-model fix — see
+   docs/architecture.md): a bulk render of a list must NEVER trigger a
+   billed Google call just because it's on screen (that's how a
+   137-point trip burned ~$4.66 of the shared budget on thumbnails
+   nobody clicked, and — because photos share the same liveAvailable()
+   gate as real search — silently degraded search to the offline
+   simulation for the rest of the month). Only a single, on-demand
+   lookup (the one card a user actually opened) may bill.
+
+     usePlacePhoto(item)   — ONE item. May call getDetails() (billed).
+     useCachedPlacePhotos(items) — an ARRAY. 100% free: photoName +
+       storedRealPhoto() only. Never getDetails(), never Street View.
+
+   Priority for usePlacePhoto (what Yoav asked for):
      1. the place's OWN main photo from Google Maps — via the Places
         SDK `getDetails(place_id)` (loads the SDK on demand, keyless
         MapLibre notwithstanding). This is the hero image you see on
@@ -13,8 +27,10 @@ import { getDetails, isPlacesEnabled } from "../services/googlePlaces";
         has no place_id or no Google photo (or a fetch problem).
      3. nothing → the caller shows a neutral "no photo" placeholder.
 
-   Cached per session (module Map), each place resolved ≤1×.
-   Returns `{ photoKey(item): url }`. Pair with `photoKey(item)`.
+   Cached per session (module Map), each place resolved ≤1×, shared
+   between BOTH hooks (a bulk render that already resolved a place's
+   photoName won't be re-fetched by a later single lookup of the same
+   key, and vice versa).
    ══════════════════════════════════════════════════════════════ */
 
 const KEY = (process.env.REACT_APP_GOOGLE_MAPS_API_KEY || "").trim();
@@ -46,9 +62,22 @@ const svImage = (c) =>
 const svMeta = (c) =>
   `https://maps.googleapis.com/maps/api/streetview/metadata?location=${c.lat},${c.lng}&source=outdoor&key=${KEY}`;
 
-// Session cache: key → Promise<string|null>. Each place resolved ≤1×.
+// Session cache: key → Promise<string|null>. Each place resolved ≤1×,
+// shared by both the free (bulk) and billed (single) resolvers.
 const CACHE = new Map();
 
+/* FREE-only resolution: photoName (no extra call) → storedRealPhoto
+   (already-trusted, non-expiring). Never getDetails(), never Street
+   View. Used for bulk list rendering. */
+const resolveFree = (item) => {
+  const pname = photoNameOf(item);
+  if (pname && KEY) return newPhotoUrl(pname);
+  return storedRealPhoto(item) || null;
+};
+
+/* Billed-eligible resolution for ONE item: photoName (free) → Place
+   Details (billed) → Street View (fallback). Only ever invoked for a
+   single, user-opened place — never for a bulk list. */
 const resolveOne = (item, key) => {
   if (!CACHE.has(key)) {
     CACHE.set(key, (async () => {
@@ -60,7 +89,7 @@ const resolveOne = (item, key) => {
       const pid = placeIdOf(item);
       if (pid && isPlacesEnabled()) {
         try {
-          const d = await getDetails(pid);
+          const d = await getDetails(pid, { purpose: "photo" });
           if (d && isHttp(d.photoUrl)) return d.photoUrl;
         } catch { /* fall through to Street View */ }
       }
@@ -79,23 +108,47 @@ const resolveOne = (item, key) => {
   return CACHE.get(key);
 };
 
-export const usePlacePhotos = (items) => {
-  const [map, setMap] = useState({});
-  const k = (items || []).map(photoKey).filter(Boolean).join("|");
+/* ONE item — may issue a single billed Place Details call, at most
+   once per distinct key per page session (CACHE dedup). */
+export const usePlacePhoto = (item) => {
+  if (process.env.NODE_ENV !== "production" && Array.isArray(item)) {
+    console.warn("[usePlacePhoto] received an array — use useCachedPlacePhotos(items) for bulk lists instead.");
+  }
+  const key = photoKey(item);
+  const [url, setUrl] = useState(() => {
+    const pname = photoNameOf(item);
+    return pname && KEY ? newPhotoUrl(pname) : null;
+  });
   useEffect(() => {
-    if (!KEY) return;
+    if (!KEY || !key || !item) return undefined;
     let live = true;
+    resolveOne(item, key).then((u) => {
+      if (live && u) setUrl(u);
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return url;
+};
+
+/* An ARRAY of items — 100% free. Only resolves photoName (no cost) and
+   storedRealPhoto (already-trusted). NEVER calls getDetails() or
+   Street View, no matter how many items are passed. Returns a
+   { [photoKey(item)]: url } map; a key absent from the map means the
+   caller should fall back to photoStrict()/NO_PHOTO. */
+export const useCachedPlacePhotos = (items) => {
+  const k = (items || []).map(photoKey).filter(Boolean).join("|");
+  const [map, setMap] = useState({});
+  useEffect(() => {
+    const next = {};
     (items || []).forEach((it) => {
       const key = photoKey(it);
       if (!key) return;
-      resolveOne(it, key).then((url) => {
-        if (live && url) setMap((m) => (m[key] ? m : { ...m, [key]: url }));
-      });
+      const free = resolveFree(it);
+      if (free) next[key] = free;
     });
-    return () => { live = false; };
+    setMap(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k]);
   return map;
 };
-
-export default usePlacePhotos;

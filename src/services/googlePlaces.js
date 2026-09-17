@@ -255,11 +255,21 @@ export const autocomplete = async (query, opts = {}) => {
   }
 };
 
-export const getDetails = async (placeId) => {
+export const getDetails = async (placeId, opts = {}) => {
   if (!placeId) return null;
+  const isPhoto = opts && opts.purpose === "photo";
 
-  /* Simulated predictions (or any non-live state) resolve locally. */
-  if (String(placeId).startsWith("sim:") || !liveAvailable()) {
+  /* Simulated predictions (or any non-live state) resolve locally.
+     A photo-purpose call is ALSO gated by the separate, smaller photo
+     sub-budget (in addition to, not instead of, the shared search budget
+     checked by liveAvailable()) — so a photo-hungry trip can never eat
+     into the budget real search depends on. This does not change
+     liveAvailable()'s own semantics for autocomplete/textSearch callers. */
+  if (
+    String(placeId).startsWith("sim:") ||
+    !liveAvailable() ||
+    (isPhoto && !finOpsTracker.checkPhotoBudgetAvailable())
+  ) {
     return simDetails(placeId);
   }
 
@@ -289,6 +299,10 @@ export const getDetails = async (placeId) => {
           try {
             finOpsTracker.recordSession();
             finOpsTracker.recordDetails();
+            /* ALSO meter into the separate photo sub-budget when this Details
+               call was made for a thumbnail, so photo spend has its own,
+               smaller ceiling independent of the shared search budget. */
+            if (isPhoto) finOpsTracker.recordPhotoDetails();
           } catch { /* metering is best-effort */ }
 
           /* Extract the first photo URL synchronously while the Place

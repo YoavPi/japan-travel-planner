@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import Icon from "./Icon";
 import mapsUrlFor from "../utils/mapsUrl";
 import { photoStrict, onPhotoErrorStrict } from "../utils/placePhoto";
-import usePlacePhotos, { photoKey } from "../utils/usePlacePhotos";
+import { usePlacePhoto } from "../utils/usePlacePhotos";
 
 /* ══════════════════════════════════════════════════════════════
    EditorMap — keyless MapLibre canvas for the trip editor.
@@ -174,10 +174,10 @@ const EditorMap = ({
      Street View of its coordinates (utils/usePlacePhotos), matching the
      desktop cockpit. Falls back to a neutral placeholder (never a misleading
      category stock image). */
-  const selPhotos = usePlacePhotos(selected?.stop ? [selected.stop] : []);
+  const selPhoto = usePlacePhoto(selected?.stop || null);
   /* Reference-map overlay: the parent owns the open point; we render its photo. */
   const overlaySel = overlaySelected || null;
-  const overlaySelPhotos = usePlacePhotos(overlaySel ? [overlaySel] : []);
+  const overlaySelPhoto = usePlacePhoto(overlaySel);
   /* The day the overlay card's "add" targets — defaults to the active day and
      resets whenever a different overlay point opens. */
   const [overlayDay, setOverlayDay] = useState(null);
@@ -821,7 +821,7 @@ const EditorMap = ({
           <div dir="rtl" style={{ width: compactCard ? 214 : 248, fontFamily: "'Noto Sans Hebrew',system-ui,sans-serif", position: "relative", background: "#fff", borderRadius: 14, overflow: "hidden", boxShadow: "0 10px 34px rgba(0,0,0,0.28)" }}>
             {/* Cover photo */}
             <div style={{ position: "relative", height: compactCard ? 64 : 96, borderRadius: "12px 12px 0 0", overflow: "hidden", background: "#E8E8E6" }}>
-              <img src={(overlaySelPhotos[photoKey(overlaySel)]) || photoStrict(overlaySel)} alt="" loading="lazy" onError={onPhotoErrorStrict()}
+              <img src={overlaySelPhoto || photoStrict(overlaySel)} alt="" loading="lazy" onError={onPhotoErrorStrict()}
                 style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
               <span aria-hidden style={{ position: "absolute", top: 8, insetInlineEnd: 8, width: 22, height: 22, borderRadius: 6, background: overlayColor, display: "inline-flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 10, boxShadow: "0 1px 4px rgba(0,0,0,0.3)" }}>◆</span>
               <button onClick={() => onOverlaySelect && onOverlaySelect(null)} aria-label="סגירה"
@@ -1024,8 +1024,7 @@ const EditorMap = ({
           {(() => {
             // Real Google Maps photo → Street View → neutral placeholder
             // (honest: never a misleading category stock image).
-            const k = photoKey(selected.stop);
-            const photo = (k && selPhotos[k]) || photoStrict(selected.stop);
+            const photo = selPhoto || photoStrict(selected.stop);
             return (
               <div style={{ height: 160, borderRadius: 16, marginBottom: 14, position: "relative", overflow: "hidden", background: `linear-gradient(145deg, ${color}, ${color}99)` }}>
                 <img

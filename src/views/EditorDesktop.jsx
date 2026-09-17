@@ -22,7 +22,7 @@ import { newFileId } from "../utils/tripFiles";
 import mapsUrlFor from "../utils/mapsUrl";
 import { photoStrict, onPhotoErrorStrict } from "../utils/placePhoto";
 import { readPrefs } from "../services/prefsService";
-import usePlacePhotos, { photoKey } from "../utils/usePlacePhotos";
+import { usePlacePhoto, useCachedPlacePhotos, photoKey } from "../utils/usePlacePhotos";
 import { computeTransit } from "../utils/transit";
 import ExpenseSheet from "../components/ExpenseSheet";
 import { budgetImpact, formatMoney, BASE_CATEGORIES, addExpense, ensureBudget } from "../utils/budget";
@@ -275,22 +275,28 @@ export default function EditorDesktop() {
      (info + picture). Mutually exclusive with the search preview card. */
   const [focusStop, setFocusStop] = useState(null);
 
-  /* Real per-place photos from Google Street View (by coordinates — never
-     expires, always the ACTUAL location). Covers the active day's stops PLUS
-     whatever point is currently previewed/focused, so its card shows a real
-     image too. `bestPhoto` = Street View → trusted stored photo → neutral
-     "no photo" placeholder (utils/placePhoto). We never show a misleading
-     category stock image. */
+  /* Real per-place photos. The active day's LIST rows are a bulk render — they
+     must never trigger a billed Google call just for being on screen, so they
+     only resolve free sources (photoName / a trusted stored photo).
+     `bestPhoto` = free cache → neutral "no photo" placeholder (utils/placePhoto).
+     We never show a misleading category stock image. */
   const photoItems = useMemo(
-    () => [...(activeDayData?.attractions || []), preview, focusStop].filter(Boolean),
-    [activeDayData, preview, focusStop]
+    () => (activeDayData?.attractions || []),
+    [activeDayData]
   );
-  const freshPhotos = usePlacePhotos(photoItems);
+  const freshPhotos = useCachedPlacePhotos(photoItems);
   const bestPhoto = (a) => { const k = photoKey(a); return (k && freshPhotos[k]) || photoStrict(a); };
 
+  /* The ONE open detail card (search preview or a clicked existing stop) is an
+     on-demand, user-opened lookup — it MAY issue a single billed Place Details
+     call (at most once per place per session, per usePlacePhoto's cache). */
+  const previewPhoto = usePlacePhoto(preview);
+  const focusStopPhoto = usePlacePhoto(focusStop);
+
   /* Bank list photos + this-trip scoping. `tripBounds` is the trip's stop
-     bounding box (+margin) so "this trip" shows only nearby saved points. */
-  const bankPhotos = usePlacePhotos(Array.isArray(inbox) ? inbox : []);
+     bounding box (+margin) so "this trip" shows only nearby saved points.
+     The bank is a bulk list too — free sources only. */
+  const bankPhotos = useCachedPlacePhotos(Array.isArray(inbox) ? inbox : []);
   const bankPhotoFor = (p) => { const k = photoKey(p); return (k && bankPhotos[k]) || photoStrict(p); };
   const tripBounds = useMemo(() => {
     const pts = (days || []).flatMap((d) => (d.attractions || []).filter((a) => a && a.coordinates && Number.isFinite(a.coordinates.lat)).map((a) => a.coordinates));
@@ -648,7 +654,7 @@ export default function EditorDesktop() {
       <div dir="rtl" className="tp-frost" style={CARD_SHELL}>
         {/* Prefer the fresh Google photo from the search (valid this session),
             then the re-hydrated best photo. */}
-        <div style={{ height: 120, background: `center/cover url(${preview.photoUrl || bestPhoto(preview)}), ${T.surface}` }} />
+        <div style={{ height: 120, background: `center/cover url(${previewPhoto || photoStrict(preview)}), ${T.surface}` }} />
         <div style={{ padding: "14px 16px 16px" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
             <span aria-hidden style={{ flexShrink: 0, width: 34, height: 34, borderRadius: 9, background: T.surface, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{categoryEmoji(preview.category)}</span>
@@ -728,7 +734,7 @@ export default function EditorDesktop() {
     );
     if (focusStop) return (
       <div dir="rtl" className="tp-frost" style={CARD_SHELL}>
-        <div style={{ height: 140, background: `center/cover url(${bestPhoto(focusStop)}), ${T.surface}` }} />
+        <div style={{ height: 140, background: `center/cover url(${focusStopPhoto || photoStrict(focusStop)}), ${T.surface}` }} />
         <div style={{ padding: "14px 16px 16px" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
             <span aria-hidden style={{ flexShrink: 0, width: 34, height: 34, borderRadius: 9, background: T.surface, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{categoryEmoji(focusStop.category)}</span>

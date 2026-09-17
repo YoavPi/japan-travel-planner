@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import tripService from "../services/tripService";
 import { listFavoriteTrips } from "../services/favoritesService";
 import Icon from "./Icon";
-import usePlacePhotos, { photoKey } from "../utils/usePlacePhotos";
+import { useCachedPlacePhotos, photoKey } from "../utils/usePlacePhotos";
 import { photoStrict, onPhotoErrorStrict } from "../utils/placePhoto";
 
 /* ══════════════════════════════════════════════════════════════
@@ -84,7 +84,7 @@ const ReferenceMapsPanel = ({ open, onClose, dark = false, desktop = false, curr
   const addedSet = addedKeys || new Set(); // which keys were already added (from parent)
 
   const favs = favorites || new Set();
-  const ptPhotos = usePlacePhotos(points);
+  const ptPhotos = useCachedPlacePhotos(points);
 
   /* Fresh open always starts expanded. */
   useEffect(() => { if (open) setMinimized(false); }, [open]);
