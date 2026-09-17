@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getDetails, isPlacesEnabled } from "../services/googlePlaces";
 import { storedRealPhoto } from "./placePhoto";
+import { lookupPlacePhotos, persistPlacePhoto } from "../services/placePhotoCache";
 
 /* ══════════════════════════════════════════════════════════════
    usePlacePhotos — the REAL photo of a place, best source first.
@@ -31,6 +32,17 @@ import { storedRealPhoto } from "./placePhoto";
    between BOTH hooks (a bulk render that already resolved a place's
    photoName won't be re-fetched by a later single lookup of the same
    key, and vice versa).
+
+   Phase B (durable, shared cache — see db/migrations/
+   supabase_migration_place_photos_cache.sql + api/cache-place-photo.js):
+   BOTH hooks now also check the durable Supabase-backed cache before
+   falling back to nothing / going billed. A hit there is still 100% free
+   (a read, never a Google call), so it's checked from useCachedPlacePhotos
+   too — the whole point is that a photo any user's billed lookup already
+   resolved becomes free for everyone, forever (subject to the 30-day TTL).
+   Only usePlacePhoto's billed ladder (getDetails / Street View) may persist
+   a NEW resolution back into that cache, via persistPlacePhoto() — fired in
+   the background, never awaited before showing the photo.
    ══════════════════════════════════════════════════════════════ */
 
 const KEY = (process.env.REACT_APP_GOOGLE_MAPS_API_KEY || "").trim();
@@ -66,6 +78,12 @@ const svMeta = (c) =>
 // shared by both the free (bulk) and billed (single) resolvers.
 const CACHE = new Map();
 
+// Session cache for the durable-cache BULK lookups only: key → url|null
+// (null = already queried this session, no durable-cache hit). Keeps a
+// repeated bulk render (remounts, other lists on the same page) from
+// re-querying Supabase for keys already known this session.
+const BULK_CACHE = new Map();
+
 /* FREE-only resolution: photoName (no extra call) → storedRealPhoto
    (already-trusted, non-expiring). Never getDetails(), never Street
    View. Used for bulk list rendering. */
@@ -85,21 +103,37 @@ const resolveOne = (item, key) => {
       //    media URL, with NO extra Place-Details call (the cheap path).
       const pname = photoNameOf(item);
       if (pname && KEY) return newPhotoUrl(pname);
-      // 1️⃣ the place's own Google Maps photo (hero image), via getDetails.
+
       const pid = placeIdOf(item);
+      const c = coordsOf(item);
+
+      // 0.5️⃣ Durable shared cache (Phase B) — a free Supabase Storage URL
+      //     some earlier user's billed lookup already persisted for this
+      //     exact key. A hit here is zero Google calls. Never throws.
+      const cached = await lookupPlacePhotos([key]);
+      if (cached && cached[key]) return cached[key];
+
+      // 1️⃣ the place's own Google Maps photo (hero image), via getDetails.
       if (pid && isPlacesEnabled()) {
         try {
           const d = await getDetails(pid, { purpose: "photo" });
-          if (d && isHttp(d.photoUrl)) return d.photoUrl;
+          if (d && isHttp(d.photoUrl)) {
+            // Persist in the background — never block showing the photo on this.
+            persistPlacePhoto({ key, sourceUrl: d.photoUrl, placeId: pid, lat: c?.lat, lng: c?.lng });
+            return d.photoUrl;
+          }
         } catch { /* fall through to Street View */ }
       }
       // 2️⃣ Street View of the coordinates (fallback only).
-      const c = coordsOf(item);
       if (c && KEY) {
         try {
           const r = await fetch(svMeta(c));
           const j = await r.json();
-          if (j && j.status === "OK") return svImage(c);
+          if (j && j.status === "OK") {
+            const url = svImage(c);
+            persistPlacePhoto({ key, sourceUrl: url, placeId: pid, lat: c.lat, lng: c.lng });
+            return url;
+          }
         } catch { /* no coverage / offline */ }
       }
       return null;
@@ -140,14 +174,39 @@ export const useCachedPlacePhotos = (items) => {
   const k = (items || []).map(photoKey).filter(Boolean).join("|");
   const [map, setMap] = useState({});
   useEffect(() => {
+    let live = true;
     const next = {};
+    const toQuery = [];
     (items || []).forEach((it) => {
       const key = photoKey(it);
       if (!key) return;
       const free = resolveFree(it);
-      if (free) next[key] = free;
+      if (free) { next[key] = free; return; }
+      // Not resolved for free — check the durable shared cache (still a
+      // read, still 100% free, never getDetails()/Street View). Keys
+      // already queried this session (BULK_CACHE) are answered instantly.
+      if (BULK_CACHE.has(key)) {
+        const durable = BULK_CACHE.get(key);
+        if (durable) next[key] = durable;
+      } else {
+        toQuery.push(key);
+      }
     });
     setMap(next);
+    if (toQuery.length) {
+      lookupPlacePhotos(toQuery).then((cached) => {
+        toQuery.forEach((key) => BULK_CACHE.set(key, cached[key] || null));
+        if (!live) return;
+        const found = toQuery.filter((key) => cached[key]);
+        if (!found.length) return;
+        setMap((prev) => {
+          const merged = { ...prev };
+          found.forEach((key) => { merged[key] = cached[key]; });
+          return merged;
+        });
+      });
+    }
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k]);
   return map;

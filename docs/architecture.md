@@ -34,6 +34,10 @@ The local checkout is linked (`.vercel/project.json`) to `maslul-app`.
 
 Two separate runners: Jest for `src/` (`npm test`), Node's built-in test runner for `api/_lib/` (`npm run test:api`). `npm run critical` (`scripts/critical-checks.js`) is a fast static gate encoding known incident classes (mock-auth leak, ownership bypass, demo-mode silently shipping) — always run it first, before anything else.
 
+## Place-photo cache (Phase B)
+
+Phase A (lazy loading, `src/utils/usePlacePhotos.js`) stopped a bulk list of places from billing Google Places per item. Phase B makes the remaining single, on-demand lookup cost-free after the FIRST time any user opens a given place: `place_photos` (`db/migrations/supabase_migration_place_photos_cache.sql`) is a durable, shared cache keyed by `photoKey()` (`pid:<place_id>` or rounded coordinates) that maps to a photo re-hosted in our own Supabase Storage bucket, `place-photos` (public read, service-role-only write — never a client upload). Rows carry `refreshed_at`; a photo older than 30 days (Google Maps Platform ToS §3.2.3) is treated as needing re-fetch rather than served as permanently fresh, but the fetch-and-refresh logic itself lives in a server-side endpoint, not the DB. Storing our own Storage URL (never Google's) is deliberate: it sidesteps the short-lived-signed-URL incident already guarded by `isStaleGooglePhoto()` in `src/utils/placePhoto.js` without touching that trust logic. The API endpoint and client wiring that populate this table are a separate, later task.
+
 ## Known open items (not addressed by the doc reorg — flagged for a future, separately-approved pass)
 
 - 10 `supabase_migration_*.sql` files sit loose in the repo root with no folder or enforced ordering.
