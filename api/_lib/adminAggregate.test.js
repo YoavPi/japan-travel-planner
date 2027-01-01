@@ -64,3 +64,9 @@ test("a generation updates lastActiveAt and active-this-week", () => {
   assert.strictEqual(a.lastActiveAt, inWeek);
   assert.strictEqual(out.kpis.activeThisWeek, 1);
 });
+
+test("one spreadsheet import counts as a single AI use, with its tokens", () => {
+  const generations = ["import", "import_usage", "import_resolve"].map((kind) => ({ user_id: "a", kind, total_tokens: kind === "import_usage" ? 50 : null }));
+  const { kpis } = aggregateOverview({ users: [{ id: "a" }], generations });
+  assert.deepStrictEqual([kpis.aiUses, kpis.tokensTotal], [1, 50]);
+});

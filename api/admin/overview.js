@@ -66,7 +66,7 @@ async function handler(req, res) {
   }, []);
 
   const generations = await safe("generations", async () => {
-    const r = await svc("/rest/v1/ai_generations?select=user_id,total_tokens,created_at");
+    const r = await svc("/rest/v1/ai_generations?select=user_id,total_tokens,created_at,kind");
     if (!r.ok) throw new Error(`generations ${r.status}`);
     const j = await r.json();
     return Array.isArray(j) ? j : [];

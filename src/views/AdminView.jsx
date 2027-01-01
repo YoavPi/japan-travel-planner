@@ -148,7 +148,7 @@ const AdminView = () => {
               <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: `1px solid ${P.line}` }}>
                 <span style={{ fontWeight: 600, fontSize: 13.5 }}>{m.title}</span>
                 <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 999, padding: "2px 8px", background: P.surface, color: m.source === "ai" ? "#E0533F" : P.ink3 }}>
-                  {m.source === "ai" ? "AI" : m.source === "wizard" ? "ידני" : "לא ידוע"}{m.public ? " · ציבורי" : ""}
+                  {m.source === "ai" ? "AI" : m.source === "wizard" ? "ידני" : m.source === "import" ? "ייבוא" : "לא ידוע"}{m.public ? " · ציבורי" : ""}
                 </span>
               </div>
             ))}

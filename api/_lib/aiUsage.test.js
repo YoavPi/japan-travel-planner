@@ -25,3 +25,9 @@ test("generationRow defaults kind to create and tokens to null", () => {
 test("generationRow accepts refine kind", () => {
   assert.strictEqual(generationRow("u3", { kind: "refine" }).kind, "refine");
 });
+
+test("generationRow accepts import kinds and rejects unknown ones", () => {
+  assert.strictEqual(generationRow("u", { kind: "import" }).kind, "import");
+  assert.strictEqual(generationRow("u", { kind: "import_resolve" }).kind, "import_resolve");
+  assert.strictEqual(generationRow("u", { kind: "x" }).kind, "create");
+});

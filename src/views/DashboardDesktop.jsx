@@ -34,7 +34,7 @@ const DashboardDesktop = ({
   stats, counts, FILTERS, filter, setFilter,
   filtered, loadError, onRetry,
   tripCount, atTripCap, maxTrips, activeId,
-  openTrip, onShare, onSaveMemo, onDelete, showToast, onCreateAi, favorites, onToggleFavorite,
+  openTrip, onShare, onSaveMemo, onDelete, showToast, onCreateAi, onImport, favorites, onToggleFavorite,
 }) => {
   const frost = dark ? "rgba(20,19,23,0.72)" : "rgba(255,255,255,0.72)";
   /* Which trip's publish-to-gallery modal is open (also doubles as the
@@ -71,6 +71,14 @@ const DashboardDesktop = ({
             className={atTripCap ? undefined : "tp-press"}
             style={{ marginInlineStart: 4, height: 40, padding: "0 18px", borderRadius: 999, border: "none", cursor: atTripCap ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 7, background: atTripCap ? P.surface : "linear-gradient(135deg, #E0533F, #C0392B)", color: atTripCap ? P.ink4 : "#fff", opacity: atTripCap ? 0.6 : 1, boxShadow: atTripCap ? "none" : "0 6px 18px rgba(224,83,63,0.32)" }}>
             <span aria-hidden style={{ fontSize: 15 }}>✨</span> בניית מסלול בעזרת AI
+          </button>
+          <button
+            onClick={atTripCap ? undefined : onImport}
+            disabled={atTripCap} aria-disabled={atTripCap}
+            title={atTripCap ? "הגעת למכסת המפות המקסימלית לחשבון חינמי" : "ייבוא טיול מקובץ אקסל"}
+            className={atTripCap ? undefined : "tp-press"}
+            style={{ height: 44, padding: "0 16px", borderRadius: 999, border: `1px solid ${P.line}`, cursor: atTripCap ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 7, background: atTripCap ? P.surface : P.panel, color: atTripCap ? P.ink4 : P.ink }}>
+            <Icon name="upload" size={16} strokeWidth={2.1} /> ייבוא מאקסל
           </button>
           <button
             onClick={atTripCap ? undefined : () => navigate("/create")}

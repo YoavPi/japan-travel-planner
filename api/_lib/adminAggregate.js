@@ -6,6 +6,9 @@ const blankUser = (id) => ({
   aiUses: 0, tokens: { total: 0, thisWeek: 0 }, maps: [],
 });
 
+/* One import writes several bookkeeping rows; only "import" is the use itself. */
+const isUse = (g) => g.kind !== "import_usage" && g.kind !== "import_resolve";
+
 const ts = (v) => Date.parse(v || "") || 0;
 
 function aggregateOverview({ users = [], trips = [], generations = [], weekStartMs = 0 } = {}) {
@@ -22,7 +25,7 @@ function aggregateOverview({ users = [], trips = [], generations = [], weekStart
   for (const t of trips) {
     const r = ensure(t.owner_id);
     r.trips.total++;
-    const bucket = t.source === "ai" ? "ai" : t.source === "wizard" ? "manual" : "unknown";
+    const bucket = t.source === "ai" ? "ai" : t.source === "wizard" || t.source === "import" ? "manual" : "unknown";
     r.trips[bucket]++;
     r.maps.push({
       id: t.id, title: t.title || "(ללא שם)",
@@ -33,7 +36,7 @@ function aggregateOverview({ users = [], trips = [], generations = [], weekStart
 
   for (const g of generations) {
     const r = ensure(g.user_id);
-    r.aiUses++;
+    if (isUse(g)) r.aiUses++;
     const tok = Number.isFinite(g.total_tokens) ? g.total_tokens : 0;
     r.tokens.total += tok;
     if (weekStartMs && ts(g.created_at) >= weekStartMs) r.tokens.thisWeek += tok;
@@ -46,7 +49,7 @@ function aggregateOverview({ users = [], trips = [], generations = [], weekStart
     users: list.length,
     activeThisWeek: list.filter((u) => ts(u.lastActiveAt) >= weekStartMs).length,
     trips: trips.length,
-    aiUses: generations.length,
+    aiUses: generations.filter(isUse).length,
     tokensTotal: list.reduce((n, u) => n + u.tokens.total, 0),
     tokensThisWeek: list.reduce((n, u) => n + u.tokens.thisWeek, 0),
   };

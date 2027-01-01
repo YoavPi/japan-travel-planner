@@ -1,7 +1,7 @@
 /* Caller identity, weekly quota counting and failure logging shared by the AI
    endpoints (/api/generate-trip, /api/import-trip). */
 
-const { generationRow } = require("./aiUsage");
+const { generationRow, QUOTA_FILTER } = require("./aiUsage");
 
 /* Cost controls (Supabase-backed). Both degrade gracefully — if Supabase env
    is missing or a call fails, generation still works (Google Cloud quotas are
@@ -49,25 +49,27 @@ const weekStart = () => {
 /* When the weekly quota resets (next Sunday 00:00 UTC). */
 const weekResetsAt = () => { const d = weekStart(); d.setUTCDate(d.getUTCDate() + 7); return d; };
 
-/* Trips this user has generated since the start of this week. */
-const countThisWeek = async (userId, token) => {
+/* This user's uses of one quota since the start of this week. A failed count
+   returns `onError`: 0 lets the request through, Infinity blocks it. */
+const countThisWeek = async (userId, token, { quota = "generate", onError = 0 } = {}) => {
   try {
     const r = await supaFetch(
-      `/rest/v1/ai_generations?user_id=eq.${userId}&created_at=gte.${weekStart().toISOString()}&select=id`,
+      `/rest/v1/ai_generations?user_id=eq.${userId}&created_at=gte.${weekStart().toISOString()}&select=id${QUOTA_FILTER[quota]}`,
       { token, headers: { Prefer: "count=exact" } });
+    if (!r.ok) return onError;
     const cr = r.headers.get("content-range") || "";
     const total = cr.includes("/") ? Number(cr.split("/")[1]) : NaN;
     if (Number.isFinite(total)) return total;
     const rows = await r.json();
-    return Array.isArray(rows) ? rows.length : 0;
-  } catch { return 0; }
+    return Array.isArray(rows) ? rows.length : onError;
+  } catch { return onError; }
 };
 
 /* Timestamp (ms) of this user's most recent generation — for the cooldown gap. */
 const lastGenerationAt = async (userId, token) => {
   try {
     const r = await supaFetch(
-      `/rest/v1/ai_generations?user_id=eq.${userId}&select=created_at&order=created_at.desc&limit=1`,
+      `/rest/v1/ai_generations?user_id=eq.${userId}&select=created_at&order=created_at.desc&limit=1${QUOTA_FILTER.generate}`,
       { token });
     if (!r.ok) return 0;
     const rows = await r.json();
@@ -76,14 +78,16 @@ const lastGenerationAt = async (userId, token) => {
   } catch { return 0; }
 };
 
+/* Resolves to whether the row was actually stored. */
 const recordGeneration = async (userId, token, meta = {}) => {
   try {
-    await supaFetch("/rest/v1/ai_generations", {
+    const r = await supaFetch("/rest/v1/ai_generations", {
       token, method: "POST",
       body: generationRow(userId, meta),
       headers: { Prefer: "return=minimal" },
     });
-  } catch { /* best-effort */ }
+    return r.ok;
+  } catch { return false; }
 };
 
 /* Log a generation FAILURE for our own daily review — the user only ever sees a

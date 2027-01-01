@@ -120,6 +120,21 @@ const placesSearch = async (query) => {
   return placesSearchLegacy(query);
 };
 
+/* Is Google answering at all? An id-only field mask is the free tier, and the
+   query is fixed, so this cannot be used to look anything up. */
+const placesAvailable = async () => {
+  try {
+    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Goog-Api-Key": PLACES_KEY, "X-Goog-FieldMask": "places.id" },
+      body: JSON.stringify({ textQuery: "Tokyo Station", maxResultCount: 1 }),
+    });
+    if (r.ok) return true;
+    // New API not enabled on this key → lookups use the legacy endpoint.
+    return (r.status === 403 || r.status === 404) && !!(await placesSearchLegacy("Tokyo Station"));
+  } catch { return false; }
+};
+
 const verifyPlace = async (spot, token, ctx = {}) => {
   /* Query built server-side (name + city + destination). name is the exact
      official English name; city/destination anchor it to the right place. */
@@ -152,4 +167,4 @@ const verifyPlace = async (spot, token, ctx = {}) => {
   }
 };
 
-module.exports = { PLACES_KEY, mapWithConcurrency, verifyPlace };
+module.exports = { PLACES_KEY, mapWithConcurrency, placesAvailable, verifyPlace };

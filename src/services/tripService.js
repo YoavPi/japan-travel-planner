@@ -687,7 +687,8 @@ export const tripService = {
        content, not a setting, so it's stripped from the persisted `settings`. */
     const seedDays = Array.isArray(tripSettings.seedDays) && tripSettings.seedDays.length
       ? tripSettings.seedDays : null;
-    const { seedDays: _omitSeed, ...cleanSettings } = tripSettings;
+    const { seedDays: _omitSeed, source: requestedSource, ...cleanSettings } = tripSettings;
+    const source = requestedSource || (seedDays ? "ai" : "wizard");
     const dayCount = seedDays ? seedDays.length : (Number(tripSettings.days) || 0);
     const city = tripSettings.destination || "";
     const cityHe = tripSettings.destinationHe || tripSettings.title || "";
@@ -747,10 +748,10 @@ export const tripService = {
       data: { tripData: scaffold, cityTransitions: [], lodgingOverrides: {} },
     };
     /* Product analytics — "a map was built". Fires for both creation paths
-       (AI-generated when seedDays is present, otherwise the manual wizard).
+       (AI-generated, spreadsheet import, or the manual wizard).
        No-op unless PostHog is configured. */
     track("map_created", {
-      source: seedDays ? "ai" : "wizard",
+      source,
       days: dayCount,
       destination: tripSettings.destinationHe || tripSettings.destination || cityHe || "",
       authed: !!sbUser,
@@ -771,7 +772,7 @@ export const tripService = {
         settings: cleanSettings,
         data: trip.data,
         last_edited: nowISO(),
-        source: seedDays ? "ai" : "wizard",
+        source,
       };
       /* Hotfix — INSERT WITHOUT a RETURNING `.select()`.
          `.insert(row).select()` makes PostgREST read the new row back, which

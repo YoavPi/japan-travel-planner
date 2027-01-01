@@ -12,6 +12,7 @@ import PublishToGalleryModal from "../components/PublishToGalleryModal";
 import SwipeBackContainer from "../components/SwipeBackContainer";
 import ProductUpdatesModal from "../components/ProductUpdatesModal";
 import AiTripModal from "../components/AiTripModal";
+import ImportTripModal from "../components/ImportTripModal";
 import useActiveTrip from "../utils/useActiveTrip";
 import useIsDesktop from "../hooks/useIsDesktop";
 import DashboardDesktop from "./DashboardDesktop";
@@ -55,6 +56,7 @@ const DashboardView = () => {
   });
   const { dark, toggle: toggleTheme, P } = useDarkMode();
   const [aiOpen, setAiOpen] = useState(false); // Sprint 67 — AI trip generator
+  const [importOpen, setImportOpen] = useState(false);
   /* Landing "בנה לי מסלול אוטומטי" sets tp_open_ai before routing here (incl.
      through the SSO redirect) — open the AI form on arrival, once. */
   useEffect(() => {
@@ -192,7 +194,7 @@ const DashboardView = () => {
           tripCount={tripCount} atTripCap={atTripCap} maxTrips={MAX_ACTIVE_TRIPS} activeId={activeId}
           openTrip={openTrip} onShare={(id) => setPermissionModalTripId(id)}
           onSaveMemo={saveTripMemo} onDelete={(t) => setConfirmTrip(t)} showToast={showToast}
-          onCreateAi={() => setAiOpen(true)}
+          onCreateAi={() => setAiOpen(true)} onImport={() => setImportOpen(true)}
           favorites={favorites} onToggleFavorite={toggleFavorite}
           onPublish={(t) => setPublishTrip(t)}
         />
@@ -314,6 +316,26 @@ const DashboardView = () => {
             <span aria-hidden style={{ flexShrink: 0, opacity: 0.9 }}><Icon name="chevronStart" size={18} strokeWidth={2.4} color="#fff" /></span>
           </button>
         </section>
+
+        {/* Spreadsheet import — for a trip already planned in Excel. Hidden at the
+            cap: the card below explains it. */}
+        {!atTripCap && (
+          <section style={{ padding: "0 22px 12px", ...deskNarrow }}>
+            <button onClick={() => setImportOpen(true)} className="tp-press"
+              style={{
+                display: "flex", alignItems: "center", gap: 12, padding: 14, width: "100%", borderRadius: 18,
+                border: `1px solid ${P.line}`, background: P.panel, cursor: "pointer", fontFamily: "inherit", textAlign: "start",
+              }}>
+              <span style={{ width: 44, height: 44, borderRadius: 14, background: P.surface, color: P.ink, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                <Icon name="upload" size={20} strokeWidth={2} />
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 14.5, fontWeight: 800, color: P.ink }}>ייבוא מאקסל</span>
+                <span style={{ display: "block", fontSize: 12, color: P.ink3, marginTop: 2, lineHeight: 1.5 }}>כבר תכננתם בגיליון? נהפוך אותו למפה</span>
+              </span>
+            </button>
+          </section>
+        )}
 
         <section style={{ padding: "0 22px 12px", ...deskNarrow }}>
           <button
@@ -501,6 +523,7 @@ const DashboardView = () => {
       )}
 
       <AiTripModal open={aiOpen} onClose={() => setAiOpen(false)} dark={dark} />
+      {importOpen && <ImportTripModal onClose={() => setImportOpen(false)} dark={dark} />}
 
       <style>{`@keyframes tpSkeleton{0%{background-position:200% 0}100%{background-position:-200% 0}}`}</style>
     </div>
