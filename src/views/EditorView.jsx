@@ -988,6 +988,12 @@ const EditorView = () => {
      north on the change. */
   const [mapBearing, setMapBearing] = useState(0);
   const [northKey, setNorthKey] = useState(0);
+  /* "My location" FAB — `locateKey` toggles EditorMap's GeolocateControl;
+     `locateState` mirrors it ("idle" | "locating" | "tracking" | "denied").
+     Hidden entirely when the browser has no Geolocation API. */
+  const [locateKey, setLocateKey] = useState(0);
+  const [locateState, setLocateState] = useState("idle");
+  const canLocate = typeof navigator !== "undefined" && "geolocation" in navigator;
   const [pendingCoord, setPendingCoord] = useState(null);
   const [showAddStop, setShowAddStop] = useState(false);
   const [showAddTransit, setShowAddTransit] = useState(false); // transit segment sheet
@@ -2735,6 +2741,20 @@ const EditorView = () => {
           /* Sprint 59 #6 — publish live bearing + accept a reset-north signal. */
           onBearingChange={setMapBearing}
           resetNorthKey={northKey}
+          enableLocate={canLocate}
+          locateKey={locateKey}
+          /* Keep the dot in the band between the search bar and the sheet's
+             current resting height (EditorBottomSheet: half = 50%, peek =
+             108px, both above the 66px bottom bar). */
+          locateFitPadding={{
+            top: 100, left: 40, right: 40,
+            bottom: 66 + (sheetCollapsed ? 108 : Math.round((typeof window !== "undefined" ? window.innerHeight : 700) * 0.5)),
+          }}
+          onLocateState={(s, err) => {
+            setLocateState(s);
+            if (s === "denied") setFilesToast("הגישה למיקום חסומה. אפשרו אותה בדפדפן");
+            else if (err) setFilesToast("לא הצלחנו לאתר את המיקום שלך");
+          }}
           /* Sprint 61 #5 / 62 #4 — trajectory polyline for the active day's
              numbered stops (or the whole trip in continuous overview). Derived
              from mapStops so it re-draws automatically on reorder / day switch. */
@@ -2872,17 +2892,48 @@ const EditorView = () => {
         </button>
       )}
 
+      {/* "המיקום שלי" — GPS dot on the map. Second column of the map-control
+          rail, beside the eye toggle: a fourth slot down the rail hides under
+          the half-open schedule sheet on short viewports (~667px). 44px so it
+          meets the touch-target floor. Tap: locate + follow;
+          tap again: stop. Denied permission re-shows the explanation. */}
+      {trip && canLocate && !isPinning && !inboxMode && !overlayOpen && !mapFabsHidden && !inboxCardMenu && !refMapsOpen && (
+        <button
+          onClick={() => {
+            if (locateState === "denied") { setFilesToast("הגישה למיקום חסומה. אפשרו אותה בדפדפן"); return; }
+            setLocateKey((k) => k + 1);
+          }}
+          title={locateState === "tracking" ? "הפסקת מעקב מיקום" : "המיקום שלי"}
+          aria-label={locateState === "tracking" ? "הפסקת מעקב מיקום" : "המיקום שלי"}
+          aria-pressed={locateState === "tracking"}
+          aria-busy={locateState === "locating"}
+          className="tp-press"
+          style={{
+            position: "absolute", top: 180, insetInlineEnd: 62, zIndex: 29,
+            display: "inline-flex", alignItems: "center", justifyContent: "center",
+            width: 44, height: 44, padding: 0, borderRadius: "50%", border: "none",
+            background: locateState === "tracking" ? "#1E1E24" : "#fff",
+            color: locateState === "tracking" ? "#fff" : locateState === "locating" ? "#2F6FED" : locateState === "denied" ? "#9AA0A6" : "#1E1E24",
+            cursor: "pointer", fontFamily: "inherit", boxShadow: "0 2px 8px rgba(0,0,0,0.10)",
+            transition: "background 0.2s ease, color 0.2s ease",
+          }}
+        >
+          <Icon name="navigation" size={19} strokeWidth={1.85} color="currentColor" />
+        </button>
+      )}
+
       {/* Sprint 59 #6 — SMOOTH COMPASS reset-north control. Mounts ONLY while
           the map bearing deviates from true north; a tap eases the viewport
-          back to 0° so a rotated mobile gesture is instantly corrected. Shares
-          the right-edge map-control rail (below the eye toggle). */}
+          back to 0° so a rotated mobile gesture is instantly corrected. Sits
+          beside the map-lock FAB: a fifth slot down the rail would slide under
+          the schedule sheet. */}
       {trip && !isPinning && Math.abs(mapBearing) > 1 && !overlayOpen && !mapFabsHidden && !inboxCardMenu && !refMapsOpen && (
         <button
           onClick={() => setNorthKey((k) => k + 1)}
           title="איפוס כיוון הצפון" aria-label="איפוס כיוון הצפון"
           className="tp-press tp-pop"
           style={{
-            position: "absolute", top: 278, insetInlineEnd: 16, zIndex: 29,
+            position: "absolute", top: 134, insetInlineEnd: 64, zIndex: 29,
             display: "inline-flex", alignItems: "center", justifyContent: "center",
             width: 40, height: 40, padding: 0, borderRadius: "50%", border: "none",
             background: "#fff", color: "#1E1E24",

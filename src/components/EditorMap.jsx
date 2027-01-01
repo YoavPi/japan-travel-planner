@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Map, { Marker, Source, Layer, Popup } from "react-map-gl/maplibre";
+import Map, { Marker, Source, Layer, Popup, GeolocateControl } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import Icon from "./Icon";
 import mapsUrlFor from "../utils/mapsUrl";
@@ -156,6 +156,12 @@ const EditorMap = ({
   /* Sprint 59 #6 — compass: report live bearing after every move; when
      `resetNorthKey` changes, smoothly ease the viewport back to true north. */
   onBearingChange, resetNorthKey = 0,
+  /* "My location" (mobile editor only — off by default so desktop and the
+     public demo never mount it). MapLibre's GeolocateControl draws the blue
+     dot + accuracy ring; its own button is hidden and driven by the parent's
+     FAB: each `locateKey` bump toggles it. `onLocateState` reports one of
+     "idle" | "locating" | "tracking" | "denied". */
+  enableLocate = false, locateKey = 0, onLocateState, locateFitPadding = null,
   /* Sprint 59 #4 — tapping a gray saved-point marker opens its rich card. */
   onSavedClick,
   /* Sprint 61 #5 — continuous-overview trajectory: an ordered [[lng,lat],…]
@@ -371,6 +377,64 @@ const EditorMap = ({
     if (!map) return;
     try { map.easeTo({ bearing: 0, pitch: 0, duration: 400 }); } catch { /* not ready */ }
   }, [resetNorthKey]);
+
+  /* "My location" — each parent bump toggles the (hidden) GeolocateControl:
+     off → locate + follow, following → off, dot-only (user panned away) →
+     re-center. The first render (key 0) is skipped. */
+  const geolocateRef = useRef(null);
+  /* `following`: the camera is locked to the user (false once they pan away,
+     though the dot keeps updating). `hasFix`: a position arrived during the
+     current watch. Both are set synchronously by the control's events. */
+  const locateRef = useRef({ following: false, hasFix: false });
+  /* The control keeps this object by reference and reads it on every camera
+     move, so updating it in place keeps the dot centred in the part of the map
+     the schedule sheet leaves visible. */
+  const locateFitRef = useRef({ maxZoom: 16 });
+  locateFitRef.current.padding = locateFitPadding || fitPadding || FIT_PADDING;
+  const reportLocate = (state, err) => onLocateState && onLocateState(state, err);
+  useEffect(() => {
+    if (!locateKey) return;
+    const loc = locateRef.current;
+    const wasFollowing = loc.following;
+    try {
+      geolocateRef.current?.trigger();
+      if (wasFollowing) loc.hasFix = false; // switched off — the watch is gone
+      else if (!loc.following) {
+        /* Panned away AND the signal errored: the control treats the tap as
+           "off". The user asked to be located, so start a fresh watch. */
+        loc.hasFix = false;
+        geolocateRef.current?.trigger();
+      }
+    } catch { /* control not ready */ }
+  }, [locateKey]);
+  const onLocateStart = () => {
+    const loc = locateRef.current;
+    loc.following = true;
+    reportLocate(loc.hasFix ? "tracking" : "locating");
+  };
+  const onLocateFix = () => {
+    const loc = locateRef.current;
+    loc.hasFix = true;
+    if (loc.following) reportLocate("tracking");
+  };
+  const onLocateEnd = () => {
+    locateRef.current.following = false;
+    reportLocate("idle");
+  };
+  const onLocateError = (e) => {
+    const loc = locateRef.current;
+    if (e && e.code === 1) {
+      loc.following = false;
+      loc.hasFix = false;
+      reportLocate("denied", e);
+      return;
+    }
+    /* A dropped signal mid-watch recovers by itself (the dot just goes stale).
+       With no fix yet, stop the watch so the next tap retries. */
+    if (loc.hasFix) return;
+    if (loc.following) geolocateRef.current?.trigger();
+    reportLocate("idle", e);
+  };
 
   /* Sprint 7 — fly to a previewed place coordinate. */
   useEffect(() => {
@@ -675,6 +739,23 @@ const EditorMap = ({
       onTouchCancel={clearLongPress}
       onDragStart={clearLongPress}
     >
+      {enableLocate && (
+        <GeolocateControl
+          ref={geolocateRef}
+          position="top-right"
+          style={{ display: "none" }}
+          trackUserLocation
+          showUserLocation
+          showAccuracyCircle
+          positionOptions={{ enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }}
+          fitBoundsOptions={locateFitRef.current}
+          onTrackUserLocationStart={onLocateStart}
+          onGeolocate={onLocateFix}
+          onTrackUserLocationEnd={onLocateEnd}
+          onError={onLocateError}
+        />
+      )}
+
       {/* Ghost pin that follows the cursor while pinning (hover preview) */}
       {isPinning && hoverCoord && (
         <Marker longitude={hoverCoord.lng} latitude={hoverCoord.lat} anchor="bottom">
